@@ -95,6 +95,27 @@ def probe_render_nodes() -> tuple[RenderNode, ...]:
     return tuple(nodes)
 
 
+# Coral Edge TPU USB IDs: before and after the runtime loads its firmware.
+_CORAL_USB_IDS = frozenset({("1a6e", "089a"), ("18d1", "9302")})
+_USB_SYSFS = Path("/sys/bus/usb/devices")
+
+
+def probe_coral_devices() -> tuple[str, ...]:
+    """Edge TPUs visible to this host: ``usb`` entries from sysfs and PCIe ``/dev/apex_*`` nodes."""
+    if sys.platform != "linux":
+        return ()
+    found = []
+    try:
+        for dev in sorted(_USB_SYSFS.glob("*")):
+            ids = (_read_pci_id(dev / "idVendor"), _read_pci_id(dev / "idProduct"))
+            if ids in _CORAL_USB_IDS:
+                found.append(f"usb:{dev.name}")
+        found.extend(str(path) for path in sorted(Path("/dev").glob("apex_*")))
+    except OSError:
+        pass
+    return tuple(found)
+
+
 def probe_gpu_device_files() -> tuple[str, ...]:
     if sys.platform != "linux":
         return ()

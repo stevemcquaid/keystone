@@ -23,6 +23,7 @@ from typing import Any
 import onnxruntime
 from PIL import Image, ImageDraw
 
+from keystone.aiport_coral import CoralDetector
 from keystone.aiport_detector import YoloxDetector
 from keystone.config import load_config
 from keystone.embedder import create_embedder
@@ -146,14 +147,23 @@ async def benchmark(args: argparse.Namespace) -> dict[str, Any]:
                 async def infer(i: int) -> None:
                     await embedder.embed_text(QUERIES[i % len(QUERIES)])
         elif args.workload == "detection":
-            detector = YoloxDetector(
-                model_dir=Path(cfg.aiport.detector_model_dir),
-                variant=cfg.aiport.detector_variant,
-                auto_download=cfg.aiport.detector_auto_download,
-                threads=cfg.aiport.detector_threads,
-                confidence_threshold=cfg.aiport.confidence_threshold,
-                acceleration=cfg.acceleration,
-            )
+            if cfg.aiport.detector_backend == "coral":
+                # No fallback: a missing TPU should fail the benchmark, not time YOLOX.
+                detector = CoralDetector(
+                    model_dir=Path(cfg.aiport.coral_model_dir),
+                    auto_download=cfg.aiport.detector_auto_download,
+                    confidence_threshold=cfg.aiport.confidence_threshold,
+                    device=cfg.aiport.coral_device,
+                )
+            else:
+                detector = YoloxDetector(
+                    model_dir=Path(cfg.aiport.detector_model_dir),
+                    variant=cfg.aiport.detector_variant,
+                    auto_download=cfg.aiport.detector_auto_download,
+                    threads=cfg.aiport.detector_threads,
+                    confidence_threshold=cfg.aiport.confidence_threshold,
+                    acceleration=cfg.acceleration,
+                )
             result.update(model=detector.variant, threads=detector.threads)
 
             async def infer(i: int) -> None:

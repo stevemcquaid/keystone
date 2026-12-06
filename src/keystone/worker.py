@@ -81,6 +81,7 @@ from .wildlife import (
 )
 
 if TYPE_CHECKING:
+    from .aiport_coral import CoralDetector
     from .aiport_detector import YoloxDetector
 
 LOG = logging.getLogger(__name__)
@@ -1476,7 +1477,7 @@ class WorkerService:
         enhancer: FaceEnhancer | None = None,
         stt: Transcriber | None = None,
         lpr: LicensePlateRecognizer | None = None,
-        detector: YoloxDetector | None = None,
+        detector: YoloxDetector | CoralDetector | None = None,
         history: HistoryStore | None = None,
     ) -> None:
         self.config = config

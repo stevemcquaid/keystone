@@ -208,6 +208,62 @@ def _build_yolox_grids(input_size: int) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(grids, axis=1), np.concatenate(strides, axis=1)
 
 
+def finalize_detections(
+    boxes_xyxy: np.ndarray,
+    scores: np.ndarray,
+    class_ids: np.ndarray,
+    *,
+    class_map: dict[int, tuple[str, str | None]],
+    frame_size: tuple[int, int],
+    nms_threshold: float,
+) -> list[Detection]:
+    """Turn thresholded model output (pixel xyxy boxes) into Protect-class detections.
+
+    Shared by every detector backend: a per-Protect-class NMS so overlapping car+truck labels
+    collapse cleanly, a minimum box size, and Protect's normalized and 0..1000 box encodings.
+    """
+    orig_w, orig_h = frame_size
+    out: list[Detection] = []
+    grouped: dict[str, list[int]] = {}
+    for idx, cid in enumerate(class_ids.tolist()):
+        mapped = class_map.get(cid)
+        if mapped is None:
+            continue
+        grouped.setdefault(mapped[0], []).append(idx)
+
+    # Drop boxes under 12px at the historical 960px analyzer width. Scale the floor with the
+    # frame so aiport.analyze_max_width=416/640 keeps the same normalized minimum size
+    # instead of silently discarding small/distant objects.
+    min_side_px = _MIN_BOX_PX_AT_REF_WIDTH * min(1.0, orig_w / _REF_ANALYZE_WIDTH)
+
+    for obj_type, indices in grouped.items():
+        idx_arr = np.array(indices, dtype=np.int64)
+        keep = _nms(boxes_xyxy[idx_arr], scores[idx_arr], nms_threshold)
+        for k in keep:
+            orig_idx = int(idx_arr[k])
+            bx1, by1, bx2, by2 = boxes_xyxy[orig_idx].tolist()
+            if (bx2 - bx1) < min_side_px or (by2 - by1) < min_side_px:
+                continue
+            nx1, ny1, nx2, ny2 = bx1 / orig_w, by1 / orig_h, bx2 / orig_w, by2 / orig_h
+            box_1000 = (
+                int(round(nx1 * 1000.0)),
+                int(round(ny1 * 1000.0)),
+                max(1, int(round((nx2 - nx1) * 1000.0))),
+                max(1, int(round((ny2 - ny1) * 1000.0))),
+            )
+            _, vtype = class_map[int(class_ids[orig_idx])]
+            out.append(
+                Detection(
+                    object_type=obj_type,
+                    confidence=float(scores[orig_idx]),
+                    box_1000=box_1000,
+                    box_norm=(nx1, ny1, nx2, ny2),
+                    vehicle_type=vtype,
+                )
+            )
+    return out
+
+
 class YoloxDetector:
     """Thread-safe Apache-2.0 YOLOX detector running on ONNX Runtime."""
 
@@ -330,46 +386,14 @@ class YoloxDetector:
         y2 = np.clip((cy + bh * 0.5) / ratio, 0.0, orig_h)
         boxes_xyxy = np.stack((x1, y1, x2, y2), axis=1)
 
-        out: list[Detection] = []
-        # Per Protect-class NMS so overlapping car+truck labels collapse cleanly
-        grouped: dict[str, list[int]] = {}
-        for idx, cid in enumerate(cls_f.tolist()):
-            mapped = _COCO_TO_PROTECT.get(cid)
-            if mapped is None:
-                continue
-            grouped.setdefault(mapped[0], []).append(idx)
-
-        # Drop boxes under 12px at the historical 960px analyzer width. Scale the floor with the
-        # frame so aiport.analyze_max_width=416/640 keeps the same normalized minimum size
-        # instead of silently discarding small/distant objects.
-        min_side_px = _MIN_BOX_PX_AT_REF_WIDTH * min(1.0, orig_w / _REF_ANALYZE_WIDTH)
-
-        for obj_type, indices in grouped.items():
-            idx_arr = np.array(indices, dtype=np.int64)
-            keep = _nms(boxes_xyxy[idx_arr], scores_f[idx_arr], self.nms_threshold)
-            for k in keep:
-                orig_idx = int(idx_arr[k])
-                bx1, by1, bx2, by2 = boxes_xyxy[orig_idx].tolist()
-                if (bx2 - bx1) < min_side_px or (by2 - by1) < min_side_px:
-                    continue
-                nx1, ny1, nx2, ny2 = bx1 / orig_w, by1 / orig_h, bx2 / orig_w, by2 / orig_h
-                box_1000 = (
-                    int(round(nx1 * 1000.0)),
-                    int(round(ny1 * 1000.0)),
-                    max(1, int(round((nx2 - nx1) * 1000.0))),
-                    max(1, int(round((ny2 - ny1) * 1000.0))),
-                )
-                _, vtype = _COCO_TO_PROTECT[int(cls_f[orig_idx])]
-                out.append(
-                    Detection(
-                        object_type=obj_type,
-                        confidence=float(scores_f[orig_idx]),
-                        box_1000=box_1000,
-                        box_norm=(nx1, ny1, nx2, ny2),
-                        vehicle_type=vtype,
-                    )
-                )
-        return out
+        return finalize_detections(
+            boxes_xyxy,
+            scores_f,
+            cls_f,
+            class_map=_COCO_TO_PROTECT,
+            frame_size=(orig_w, orig_h),
+            nms_threshold=self.nms_threshold,
+        )
 
 
 def _roi_bounds(

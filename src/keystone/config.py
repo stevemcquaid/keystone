@@ -328,6 +328,7 @@ MIN_ANALYZE_WIDTH = 320
 DEFAULT_AUDIO_VAD_MIN_DBFS = -45.0
 DEFAULT_AUDIO_VAD_YAMNET_THRESHOLD = 0.20
 DEFAULT_AUDIO_ALARMS_MIN_DBFS = -42.0
+CORAL_BACKENDS = ("onnx", "coral")
 
 
 @dataclass
@@ -349,6 +350,11 @@ class AiPortConfig:
     password: str = "ubnt"
     detector_variant: str = "yolox_m"  # "yolox_tiny" (416px) | "yolox_s"/"yolox_m"/"yolox_l" (640px)
     detector_model_dir: str = ""  # Defaults to <state_dir>/models/yolox
+    # "onnx" runs YOLOX on ONNX Runtime. "coral" runs Coral's SSD MobileNet v2 on a Google Coral
+    # Edge TPU and falls back to the YOLOX settings above when the TPU is unavailable.
+    detector_backend: str = "onnx"
+    coral_device: str = ""  # "" (first Edge TPU) | "usb" | "pci" | "usb:0" | "pci:1"
+    coral_model_dir: str = ""  # Defaults to <state_dir>/models/coral
     detector_auto_download: bool = True
     detector_threads: int = 2
     detect_fps: float = 1.0
@@ -475,6 +481,20 @@ class Config:
         self.device.discovery_controller_port = disc_ctrl_port
         if not self.aiport.detector_model_dir:
             self.aiport.detector_model_dir = str(self.state_dir / "models" / "yolox")
+        if not self.aiport.coral_model_dir:
+            self.aiport.coral_model_dir = str(self.state_dir / "models" / "coral")
+        self.aiport.detector_backend = str(self.aiport.detector_backend or "onnx").strip().lower()
+        if self.aiport.detector_backend not in CORAL_BACKENDS:
+            raise ValueError(
+                f"aiport.detector_backend must be one of {CORAL_BACKENDS} "
+                f"(got {self.aiport.detector_backend!r})"
+            )
+        self.aiport.coral_device = str(self.aiport.coral_device or "").strip().lower()
+        if not re.fullmatch(r"|usb|pci|(usb|pci):\d+", self.aiport.coral_device):
+            raise ValueError(
+                "aiport.coral_device must be empty, usb, pci, or usb:N / pci:N "
+                f"(got {self.aiport.coral_device!r})"
+            )
         if not self.aiport.audio_vad_model_dir:
             self.aiport.audio_vad_model_dir = str(self.state_dir / "models" / "silero-vad")
         if not self.aiport.audio_alarms_model_dir:
@@ -1012,6 +1032,9 @@ def load_config(config_path: str | Path | None = None, *, use_env: bool = True) 
         ("AIPORT_MGMT_PORT", cfg.aiport, "mgmt_port", int),
         ("AIPORT_RESTREAM_TLS", cfg.aiport, "restream_tls", _as_bool),
         ("AIPORT_DETECTOR_VARIANT", cfg.aiport, "detector_variant", str),
+        ("AIPORT_DETECTOR_BACKEND", cfg.aiport, "detector_backend", str),
+        ("AIPORT_CORAL_DEVICE", cfg.aiport, "coral_device", str),
+        ("AIPORT_CORAL_MODEL_DIR", cfg.aiport, "coral_model_dir", str),
         ("AIPORT_REENTRY_SECONDS", cfg.aiport, "reentry_seconds", float),
         ("AIPORT_DETECT_FPS", cfg.aiport, "detect_fps", float),
         ("AIPORT_CAMERA_CLOCK", cfg.aiport, "camera_clock", str),
