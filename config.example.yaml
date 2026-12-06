@@ -34,6 +34,8 @@ aiport:
   # advertise_ip: ""                # Optional dedicated LAN IP advertised to Protect (defaults to device.advertise_ip)
   detector_variant: yolox_m         # yolox_tiny (416px) | yolox_s / yolox_m / yolox_l (640px)
   detector_threads: 2
+  # detector_backend: onnx          # onnx (YOLOX on ONNX Runtime) | coral (Google Coral Edge TPU; see docs/coral-edge-tpu.md)
+  # coral_device: ""                # "" = first Edge TPU | usb | pci | usb:0 | pci:1
   detect_fps: 1.0
   # camera_clock: ALL                # Experimental: ALL or one camera device ID
   analyze_max_width: 960            # Analyzer frame width cap (never upscales, min 320); 640 saves CPU on small hosts

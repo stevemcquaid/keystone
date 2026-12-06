@@ -580,6 +580,10 @@ If OpenVINO or VA-API fails to initialize, Keystone logs a warning and falls bac
 
 </details>
 
+### Google Coral Edge TPU (AI Port object detection)
+
+A Coral USB, M.2 or PCIe Edge TPU can run the AI Port's person, vehicle and animal detector, which frees the CPU for everything else. Install the runtime (`pip install 'keystone[coral]'`) and Google's `libedgetpu` library, then set `aiport.detector_backend: coral`. If the TPU is missing or fails, Keystone logs a warning and keeps detecting with YOLOX, retrying the TPU every minute. The Edge TPU runs a smaller model (SSD MobileNet v2) than the default YOLOX-M, so expect different detections. Setup, measurements and trade-offs are in [docs/coral-edge-tpu.md](docs/coral-edge-tpu.md).
+
 ### NVIDIA CUDA with Docker Compose
 
 The CUDA build can run the AI Port YOLOX detector, CLIP image and text encoders, face detector and recognizer, plate detector and OCR, and GFPGAN face enhancer on an NVIDIA GPU. It was tested on a DGX Spark (Linux ARM64) and on an RTX 3070 (Linux x86-64) with the default FP32 CLIP models. The host needs a CUDA 13.0-compatible NVIDIA driver, Docker Compose 2.30 or newer, and the [NVIDIA Container Toolkit configured for Docker](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html#configuring-docker).

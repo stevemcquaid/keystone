@@ -49,6 +49,7 @@ from .aiport_audio import (
     pcm_s16le_to_float32,
 )
 from .aiport_camera_clock import CLOCK_STEP_TOLERANCE_MS, CameraClock
+from .aiport_coral import CoralDetector
 from .aiport_detector import (
     Detection,
     MotionGate,
@@ -550,7 +551,7 @@ class AiPortService:
         config: Config,
         *,
         expected_fingerprint: str,
-        detector: YoloxDetector | None = None,
+        detector: YoloxDetector | CoralDetector | None = None,
         audio_vad: SileroVadDetector | None = None,
         audio_classifier: YamnetAudioClassifier | None = None,
         face_recognizer: FaceRecognizer | None = None,
@@ -575,7 +576,7 @@ class AiPortService:
             self.store.state["device_id"] = str(uuid.uuid4())
             self.store.save()
 
-        self.detector = detector or YoloxDetector(
+        yolox = detector or YoloxDetector(
             model_dir=Path(config.aiport.detector_model_dir or (config.state_dir / "models" / "yolox")),
             variant=config.aiport.detector_variant,
             auto_download=config.aiport.detector_auto_download,
@@ -583,6 +584,15 @@ class AiPortService:
             confidence_threshold=config.aiport.confidence_threshold,
             acceleration=config.acceleration,
         )
+        self.detector: YoloxDetector | CoralDetector = yolox
+        if detector is None and config.aiport.detector_backend == "coral":
+            self.detector = CoralDetector(
+                model_dir=Path(config.aiport.coral_model_dir),
+                auto_download=config.aiport.detector_auto_download,
+                confidence_threshold=config.aiport.confidence_threshold,
+                device=config.aiport.coral_device,
+                fallback=yolox,
+            )
         self.snapshots = SnapshotRingBuffer(max_items=256)
         # Lazy: each audio model is only fetched/loaded when a camera actually enables it.
         self.audio_vad = audio_vad or SileroVadDetector(

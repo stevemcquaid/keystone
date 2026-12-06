@@ -411,6 +411,23 @@ def _report_acceleration(cfg: Config) -> None:
         print(f"INFO  OpenVINO devices: {devices or 'none detected'}")
     for hint in report["diagnostics"]:
         print(f"WARN  {hint}")
+    _report_coral(cfg)
+
+
+def _report_coral(cfg: Config) -> None:
+    from .aiport_coral import coral_runtime_available
+
+    devices = hw_probe.probe_coral_devices()
+    if devices:
+        print(f"INFO  Coral Edge TPU: {', '.join(devices)}")
+    if cfg.aiport.detector_backend != "coral":
+        return
+    if not coral_runtime_available():
+        print("WARN  aiport.detector_backend is coral but no TensorFlow Lite runtime is installed "
+              "(pip install 'keystone[coral]')")
+    if not devices:
+        print("WARN  aiport.detector_backend is coral but no Edge TPU was detected; "
+              f"detection falls back to {cfg.aiport.detector_variant} on ONNX Runtime")
 
 
 def command(path: str | None) -> int:

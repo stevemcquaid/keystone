@@ -45,6 +45,10 @@ mqtt = [
 coreai = [
     "coreai-core==1.0.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
+coral = [
+    # TensorFlow Lite runtime for the Google Coral Edge TPU; also needs the libedgetpu system library.
+    "ai-edge-litert>=2.0,<3",
+]
 openvino = [
     "onnxruntime-openvino>=1.21.0",
     "openvino>=2025.0.0",
